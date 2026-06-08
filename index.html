@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>World Food Challenge V2</title>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+body {
+  margin: 0;
+  font-family: Arial;
+  background: #0b1220;
+  color: white;
+  text-align: center;
+}
+
+.container {
+  max-width: 900px;
+  margin: auto;
+  padding: 20px;
+}
+
+canvas {
+  margin: 20px auto;
+  display: block;
+  transition: transform 3s ease-out;
+}
+
+button {
+  padding: 10px 15px;
+  margin: 5px;
+  border-radius: 10px;
+  border: none;
+  cursor: pointer;
+  font-weight: bold;
+}
+
+.spin { background: #22c55e; }
+.reset { background: #ef4444; color: white; }
+
+.card {
+  background: #1e293b;
+  padding: 15px;
+  margin-top: 15px;
+  border-radius: 12px;
+}
+
+.badge {
+  background: #334155;
+  padding: 5px 10px;
+  border-radius: 8px;
+  margin: 4px;
+  display: inline-block;
+}
+
+img.preview {
+  width: 120px;
+  border-radius: 10px;
+  margin-top: 10px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+  <h1>🌍 World Food Challenge V2</h1>
+
+  <canvas id="wheel" width="300" height="300"></canvas>
+
+  <button class="spin" onclick="spin()">SPIN</button>
+  <button class="reset" onclick="resetGame()">RESET</button>
+
+  <div class="card" id="result">
+    <h2>Spin the wheel 🎡</h2>
+  </div>
+
+  <div class="card">
+    <h3>👨‍🍳 Scoreboard</h3>
+    <p>You: <span id="youScore">0</span></p>
+    <p>Claire: <span id="claireScore">0</span></p>
+  </div>
+
+  <div class="card">
+    <h3>🛂 Passport</h3>
+    <div id="passport"></div>
+  </div>
+
+  <div class="card">
+    <h3>🏆 Best Meals</h3>
+    <div id="leaderboard"></div>
+  </div>
+</div>
+
+<script>
+const countries = [
+  { name:"Japan", flag:"🇯🇵", dish:"Ramen", veg:"Veg Ramen", cost:3, time:40 },
+  { name:"Italy", flag:"🇮🇹", dish:"Pizza", veg:"Margherita", cost:2, time:60 },
+  { name:"Mexico", flag:"🇲🇽", dish:"Tacos", veg:"Bean Tacos", cost:2, time:30 },
+  { name:"India", flag:"🇮🇳", dish:"Butter Chicken", veg:"Chana Masala", cost:2, time:50 },
+  { name:"Thailand", flag:"🇹🇭", dish:"Pad Thai", veg:"Tofu Pad Thai", cost:3, time:35 },
+  { name:"France", flag:"🇫🇷", dish:"Quiche", veg:"Veg Quiche", cost:4, time:70 }
+];
+
+let state = JSON.parse(localStorage.getItem("foodV2")) || {
+  used: [],
+  passport: [],
+  ratings: [],
+  you: 0,
+  claire: 0,
+  meals: []
+};
+
+const canvas = document.getElementById("wheel");
+const ctx = canvas.getContext("2d");
+
+function drawWheel() {
+  const center = 150;
+  const radius = 140;
+  const step = (2 * Math.PI) / countries.length;
+
+  ctx.clearRect(0,0,300,300);
+
+  countries.forEach((c,i)=>{
+    ctx.beginPath();
+    ctx.moveTo(center,center);
+    ctx.fillStyle = i % 2 === 0 ? "#2563eb" : "#1d4ed8";
+    ctx.arc(center,center,radius,i*step,(i+1)*step);
+    ctx.fill();
+    ctx.save();
+    ctx.translate(center,center);
+    ctx.rotate(i*step);
+    ctx.fillStyle="white";
+    ctx.fillText(c.flag+" "+c.name,80,10);
+    ctx.restore();
+  });
+}
+
+drawWheel();
+
+function spin() {
+  const available = countries.filter(c=>!state.used.includes(c.name));
+  if(available.length===0) return alert("Done!");
+
+  const pick = available[Math.floor(Math.random()*available.length)];
+
+  let angle = Math.random()*3600;
+  canvas.style.transform = `rotate(${angle}deg)`;
+
+  setTimeout(()=>show(pick),1200);
+}
+
+function show(c) {
+  state.used.push(c.name);
+  state.passport.push(c.flag);
+
+  const youWin = Math.random() > 0.5;
+  if(youWin) state.you++; else state.claire++;
+
+  state.meals.push({
+    country:c.name,
+    dish:c.dish,
+    rating:Math.random()*5
+  });
+
+  localStorage.setItem("foodV2",JSON.stringify(state));
+
+  document.getElementById("result").innerHTML=`
+    <h2>${c.flag} ${c.name}</h2>
+    <p>${c.dish} / ${c.veg}</p>
+    <p>💰 Cost: $${c.cost} | ⏱ ${c.time} min</p>
+    <input type="file" onchange="upload(event)">
+    <div id="img"></div>
+  `;
+
+  updateUI();
+}
+
+function upload(e){
+  const file = e.target.files[0];
+  const reader = new FileReader();
+
+  reader.onload = ()=>{
+    document.getElementById("img").innerHTML =
+      `<img class="preview" src="${reader.result}"/>`;
+  };
+
+  reader.readAsDataURL(file);
+}
+
+function updateUI(){
+  document.getElementById("passport").innerHTML =
+    state.passport.map(p=>`<span class="badge">${p}</span>`).join("");
+
+  document.getElementById("youScore").innerText = state.you;
+  document.getElementById("claireScore").innerText = state.claire;
+
+  let sorted = [...state.meals].sort((a,b)=>b.rating-a.rating);
+
+  document.getElementById("leaderboard").innerHTML =
+    sorted.slice(0,5).map(m=>
+      `<div class="badge">${m.country} - ${m.dish} ⭐${m.rating.toFixed(1)}</div>`
+    ).join("");
+}
+
+function resetGame(){
+  localStorage.removeItem("foodV2");
+  location.reload();
+}
+
+updateUI();
+</script>
+
+</body>
+</html>
